@@ -45,6 +45,35 @@ test('intake rejects unsupported files and lists accepted ones', async ({ page }
   await expect(page.getByTestId('file-bar')).toContainText('2 files');
 });
 
+test('a markup-only truncated response is reported as an empty result', async ({ page }) => {
+  await seedFakeKey(page);
+  await page.route('**/v1/tools/ocr', async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        page_count: 1,
+        pages: [
+          {
+            index: 0,
+            text: '<table><tr><td></td><td></td></tr><tr><td></td><',
+            finish_reason: 'length',
+          },
+        ],
+      }),
+    });
+  });
+  await page.goto('/');
+
+  await addFiles(page, ['tests/fixtures/sample.png']);
+  await page.getByTestId('extract-button').click();
+
+  await expect(page.getByTestId('composer-error')).toBeVisible();
+  await expect(page.getByTestId('composer-error')).toContainText('No text was found');
+  await expect(page.getByTestId('result-panel')).toBeHidden();
+  await expect(page.locator('[data-testid="attachment"].error')).toBeVisible();
+});
+
 test('extraction produces editable text with working revert', async ({ page }) => {
   await openDemo(page);
   await addFiles(page, ['tests/fixtures/sample.png']);

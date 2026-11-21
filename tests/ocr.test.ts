@@ -103,6 +103,24 @@ test('parseOcrResponse rejects empty, malformed and non-string responses', () =>
       ),
     (e: unknown) => e instanceof OcrError && e.code === 'empty_result' && !e.retryable
   );
+  // A live length-limited response can end inside an HTML tag after only empty
+  // cells; the dangling fragment must not count as recognized text.
+  assert.throws(
+    () =>
+      parseOcrResponse(
+        JSON.stringify({
+          page_count: 1,
+          pages: [
+            {
+              index: 0,
+              text: '<table><tr><td></td><td></td></tr><tr><td></td><',
+              finish_reason: 'length',
+            },
+          ],
+        })
+      ),
+    (e: unknown) => e instanceof OcrError && e.code === 'empty_result' && !e.retryable
+  );
 });
 
 test('parseOcrResponse preserves Rich Layout raw tokens for client cleanup', () => {

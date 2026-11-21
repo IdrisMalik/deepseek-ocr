@@ -163,7 +163,7 @@ Representative recorded behavior:
 - **T22** omitted the embedded chart labels/values and the table body; Rich emitted `chart` and `chart_caption` roles.
 - **T23** returned three pages but omitted running headers and footers.
 - **T25** Rich returned 163 of 240 identifiers; Standard returned 240 of 240.
-- **T26** Standard returned `finish_reason=length` in three of four runs and omitted the identifiers; Rich returned all 135.
+- **T26** Standard returned `finish_reason=length` in three of four runs and omitted the identifiers; those pages contained only empty table cells and ended mid-tag, which the app now reports as an empty result. Rich returned all 135.
 - **T28** Standard hallucinated `## 1` in all four runs; Rich returned an image role that cleaned to empty.
 - **T29** returned HTTP 200 with `code: invalid_request_error` and no pages.
 
@@ -171,7 +171,7 @@ The current baseline aggregates, over scorable non-empty recorded runs:
 
 | Mode | Runs | Quality runs | Recall | Precision | Sequence | Line coverage | ID recall |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| Standard | 67 | 58 | 0.930 | 1.000 | 0.925 | 0.924 | 0.625 |
+| Standard | 67 | 55 | 0.981 | 1.000 | 0.976 | 0.974 | 1.000 |
 | Rich | 67 | 56 | 0.966 | 0.996 | 0.959 | 0.960 | 0.840 |
 
 These numbers are a regression reference for this fixture set. They are not an accuracy claim for arbitrary documents.

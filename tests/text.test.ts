@@ -60,6 +60,11 @@ const cleaningCases: Array<[string, string, string]> = [
     'status = ok',
   ],
   ['role-only image page', '<｜ref｜>image<｜/ref｜><｜box｜>[[0,0,999,999]]<｜/box｜>', ''],
+  [
+    'truncated HTML table leaves no stray markup fragment',
+    '<table><tr><td></td><td></td></tr><tr><td></td><',
+    '',
+  ],
   ['private-use bullet', '\nQueue latency is below 200 ms.', '- Queue latency is below 200 ms.'],
 ];
 
@@ -71,6 +76,8 @@ test('cleanOcrText removes layout tokens while preserving recognized text', () =
 
 test('cleanOcrText is safe on plain text and empty input', () => {
   assert.equal(cleanOcrText('Hello, world!'), 'Hello, world!');
+  assert.equal(cleanOcrText('5 < 6 and 7 > 2'), '5 < 6 and 7 > 2');
+  assert.equal(cleanOcrText('less than <'), 'less than <');
   assert.equal(cleanOcrText(''), '');
   assert.equal(cleanOcrText('  a  \n\n\n b  '), 'a\n\n b');
 });

@@ -89,6 +89,7 @@ function htmlTableToText(table: string): string {
  */
 export function cleanOcrText(raw: string): string {
   let text = raw;
+  const hasHtmlMarkup = /<\/?[A-Za-z][^>]*>/.test(raw);
 
   // Live output: role + coordinate box, then the recognized content.
   text = text.replace(REF_BOX_RE, '');
@@ -106,6 +107,10 @@ export function cleanOcrText(raw: string): string {
     /<\/?(?:table|thead|tbody|tr|td|th|p|div|span|strong|b|em|i|u|code|pre|ul|ol|li|h[1-6])\b[^>]*>/gi,
     ' '
   );
+  // A length-limited response can end in the middle of an HTML tag. Without
+  // this, the leftover `<` is treated as recognized text and hides an empty
+  // result. Only do this when the source actually contained HTML markup.
+  if (hasHtmlMarkup) text = text.replace(/(?:<\/?[A-Za-z][^>]*|<)\s*$/, ' ');
   text = decodeHtmlEntities(text);
 
   // Word output uses private-use bullet glyphs; normalize them to Markdown.

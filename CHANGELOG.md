@@ -45,6 +45,8 @@ after that tag that have not yet been assigned a release version.
 
 ### Fixed
 
+- Discard incomplete HTML tag fragments from truncated OCR output so markup-only pages are
+  reported as empty results instead of a stray `<`.
 - Preserve the last successful result and manual edits when a retry or re-extraction fails or is
   cancelled; replace them only after a new extraction succeeds.
 - Show the Rich layout retry only when an active Standard result is truncated, avoiding a no-op
