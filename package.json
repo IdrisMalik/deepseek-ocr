@@ -21,7 +21,7 @@
     "preview": "vite preview --host localhost --port 4173"
   },
   "devDependencies": {
-    "@playwright/test": "^1.65.1",
+    "@playwright/test": "^1.65.2",
     "@types/node": "^22.10.2",
     "oxfmt": "^0.79.0",
     "oxlint": "^1.63.0",
