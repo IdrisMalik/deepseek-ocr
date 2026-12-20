@@ -41,8 +41,18 @@ jobs:
         run: npm run format:check
       - name: Test
         run: npm test
+      - name: Validate and replay OCR corpus offline
+        run: |
+          python3 -m venv "$RUNNER_TEMP/ocr-eval"
+          source "$RUNNER_TEMP/ocr-eval/bin/activate"
+          python -m pip install -r tests/ocr-eval/requirements.txt
+          npm run test:ocr
       - name: Build
-        run: npm run build
+        env:
+          OCR_BUILD_REVISION: ${{ github.sha }}
+        run: |
+          npm run build
+          grep -F -- "<meta name=\"application-revision\" content=\"$OCR_BUILD_REVISION\">" dist/index.html
       - name: Install Playwright browser
         run: npx playwright install --with-deps chromium
       - name: Browser tests

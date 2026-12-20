@@ -46,7 +46,9 @@ following release-facing references are mirrors and must always match it:
 | Release history | `CHANGELOG.md` → `## [VERSION]` heading | Uses the version without build metadata |
 
 `npm run version:check` validates the SemVer syntax and every mirror above. `npm test` runs the
-same check. The build does not define a separate product version.
+same check. The build does not define a separate product version. GitHub Pages builds also include a separate
+`application-revision` meta tag showing the full commit SHA, so deployments between release tags
+remain identifiable. To stamp a local build, set `OCR_BUILD_REVISION` to the full commit SHA.
 
 Use npm to update the manifest and lockfile without creating a commit or tag:
 

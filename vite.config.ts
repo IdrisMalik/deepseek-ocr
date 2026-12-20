@@ -13,9 +13,14 @@ const CONTENT_SECURITY_POLICY =
   "connect-src 'self' https://api.deepseek.com; font-src 'self'; base-uri 'none'; " +
   "form-action 'none'; object-src 'none'";
 
-function cspPlugin(): Plugin {
+function productionMetadata(): Plugin {
+  const revision = process.env.OCR_BUILD_REVISION;
+  if (revision !== undefined && !/^[a-f0-9]{40}$/.test(revision)) {
+    throw new Error('OCR_BUILD_REVISION must be a full lowercase Git commit SHA.');
+  }
+
   return {
-    name: 'inject-csp',
+    name: 'production-metadata',
     apply: 'build',
     transformIndexHtml(html) {
       return {
@@ -29,6 +34,9 @@ function cspPlugin(): Plugin {
             },
             injectTo: 'head-prepend',
           },
+          ...(revision
+            ? [{ tag: 'meta', attrs: { name: 'application-revision', content: revision } }]
+            : []),
         ],
       };
     },
@@ -36,7 +44,7 @@ function cspPlugin(): Plugin {
 }
 
 export default defineConfig({
-  plugins: [cspPlugin()],
+  plugins: [productionMetadata()],
   root: 'src',
   // Relative asset URLs keep the build loadable from any Pages project path.
   base: './',

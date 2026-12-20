@@ -27,7 +27,7 @@ To build the static site:
 npm run build
 ```
 
-The output is written to `dist/`. Relative asset paths keep the build loadable from a static host or a GitHub Pages project path.
+The output is written to `dist/`. Relative asset paths keep the build loadable from a static host or a GitHub Pages project path. The Pages build includes the full commit SHA as `application-revision` metadata, separate from the product version.
 
 ## Usage
 
@@ -41,6 +41,10 @@ Cancelling or clearing the workspace aborts in-flight requests and discards pend
 
 Starting a retry, re-extraction, or Rich layout retry preserves each file's last successful result and edits until that file's replacement succeeds. A failed or cancelled attempt leaves them in place; the active result is read-only while its replacement is in flight.
 
+The **All files** editor keeps its draft when an unprocessed attachment is removed. Removing a file
+that contributed to an edited combined result asks for confirmation first; with one successful file
+left, the editor and exports switch to that file.
+
 ## Features
 
 - 11 input formats: PNG, JPEG, WebP, GIF, BMP, TIFF, PDF, DOC, DOCX, PPT, and PPTX. Intake checks the declared type, size, and leading bytes before upload; document parsing is delegated to DeepSeek.
@@ -53,7 +57,7 @@ Starting a retry, re-extraction, or Rich layout retry preserves each file's last
 
 ## Data and storage
 
-The API key is verified with `GET https://api.deepseek.com/models`, then stored in this browser's `localStorage`. It is sent only to DeepSeek and is never part of the build or a server. The field is masked by default; the eye button reveals or hides it, and it returns to masked when settings close or reopen. **Remove** in key settings erases the key and cancels a running batch.
+The API key is verified with `GET https://api.deepseek.com/models`, then saved in this browser's `localStorage` when browser storage is available. It is sent only to DeepSeek and is never part of the build or a server. The field is masked by default; the eye button reveals or hides it, and it returns to masked when settings close or reopen. **Remove** in key settings clears the in-memory key and cancels a running batch. If saving or erasing it in browser storage fails, the settings panel reports that the change only affected the current session.
 
 Files and results stay in memory for the current page; only the API key is persisted. Files are sent directly from the browser to DeepSeek for recognition, together with the original file name. According to DeepSeek's documentation, OCR files are not stored in the Files API or passed to a chat model, but file content does leave your device. Avoid sensitive files and shared devices. Demo mode returns local sample text, sends nothing to DeepSeek, and does not save a key entered in demo mode.
 
@@ -85,7 +89,7 @@ Commit subjects use a Conventional Commits prefix (`feat`, `fix`, `test`, `docs`
 
 The Node test suite covers the request queue, retry policy, response parsing and invariants, the headless OCR batch workflow and its cancellation, retry, and failure paths, file validation and upload preparation (including canvas rotation), text cleanup, export helpers, key visibility, and version metadata and configuration. Run it with `npm test`.
 
-Browser tests (`npm run test:browser`) drive the production build in a real Chromium: demo-mode intake, extraction, editing, rotation, result tabs, clearing, live-mode cancellation, partial-batch recovery, result preservation, the Rich-layout retry, keyboard focus restoration across DOM rebuilds, and responsive single- and dual-pane layouts. Install Chromium once with `npx playwright install chromium` before the first local run. Live-mode cases intercept the OCR endpoint with Playwright route mocking, so nothing is sent to DeepSeek and no key or charges are required. In CI they run against the same `dist/` artifact that is deployed.
+Browser tests (`npm run test:browser`) drive the production build in a real Chromium: demo-mode intake, extraction, editing, rotation, result tabs, clearing, live-mode cancellation, partial-batch recovery, result preservation, the Rich-layout retry, keyboard focus restoration across DOM rebuilds, and responsive single- and dual-pane layouts. Install Chromium once with `npx playwright install chromium` before the first local run. Live-mode cases intercept the OCR endpoint with Playwright route mocking, so nothing is sent to DeepSeek and no key or charges are required. In CI they run against the same `dist/` artifact that is deployed. CI also validates and replays the recorded OCR corpus offline before deploying.
 
 The browser suite covers the primary workflows and the interaction regressions above. Real-provider timing, non-mocked CORS behavior, and visual design review remain manual release checks.
 
@@ -106,7 +110,7 @@ Extraction moves each file through four stages:
 1. Intake resolves the MIME type, checks size and leading bytes, and rejects unsupported or empty files.
 2. Documents and unrotated images are sent as their original `Blob`, avoiding base64 and canvas copies. A rotated image is redrawn as PNG on a canvas. Prepared payloads are cached across retries.
 3. A bounded queue sends one `multipart/form-data` request per file to `POST https://api.deepseek.com/v1/tools/ocr` with the selected `purpose`.
-4. Responses are validated for page count, page indexes, duplicates, and ordering, parsed page by page, normalized from layout tokens and simple HTML tables into editable text, and shown for editing and export.
+4. Responses are checked for internal page-count and index consistency, duplicates, and ordering. Each reported page is normalized from layout tokens and simple HTML tables into editable text. The app does not independently count the original document’s pages.
 
 Batch execution is isolated in `src/app/ocrBatch.ts`. It queues the batch, composes the queue, upload preparation, and OCR client, applies the pure item-state transitions in `src/app/extractionTransitions.ts`, and reports progress and terminal outcomes without touching the DOM. The application shell retains rendering, active-result selection, error presentation, and focus management.
 

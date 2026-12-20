@@ -45,8 +45,15 @@ after that tag that have not yet been assigned a release version.
 
 ### Fixed
 
-- Discard incomplete HTML tag fragments from truncated OCR output so markup-only pages are
-  reported as empty results instead of a stray `<`.
+- Preserve complete comparison text and adjacent lines during page-local OCR cleanup, while
+  still rejecting markup-only truncated results. Preserve literal entities and Markdown
+  column boundaries in rich tables, and count multilingual text by word and grapheme.
+- Preserve combined drafts when untouched attachments are removed; confirm before discarding
+  edits to remove a contributing file. Restore file-specific exports when one result remains.
+- Clear stale Retry actions, keep failed attachment controls clickable, restore visible
+  keyboard focus in forced colors, and prevent late image work from restoring cleared caches.
+- Report when browser storage cannot save or remove an API key. Gate Pages deployment on
+  offline OCR replay and include the build commit in page metadata.
 - Preserve the last successful result and manual edits when a retry or re-extraction fails or is
   cancelled; replace them only after a new extraction succeeds.
 - Show the Rich layout retry only when an active Standard result is truncated, avoiding a no-op
