@@ -241,6 +241,16 @@ test('export helpers preserve unicode and produce valid filenames', () => {
   assert.equal(describeStats('word'), '4 characters · 1 word · 1 line');
 });
 
+test('only discards bare table-tag fragments from otherwise empty truncated output', () => {
+  const scaffold = '<table><tr><td></td></tr>';
+  for (const tail of ['<', '<t', '</ta']) {
+    assert.equal(cleanOcrText(scaffold + tail, true), '');
+    assert.equal(cleanOcrText(scaffold + tail), tail);
+  }
+  assert.equal(cleanOcrText(scaffold + '<unknown', true), '<unknown');
+  assert.equal(cleanOcrText(scaffold + 'Result <t', true), 'Result <t');
+});
+
 test('keeps literal comparisons on complete and length-limited pages', () => {
   for (const finishReason of ['stop', 'length'] as const) {
     const text = 'x<y\nCA-240';

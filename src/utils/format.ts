@@ -26,6 +26,7 @@ const REF_ROLE_RE = new RegExp(
 );
 const BOX_RE = /<[|｜]box[|｜]>\s*\[\[[^\]\n]{0,200}\]\]/g;
 const TOKEN_RE = /<\/?[|｜][/A-Za-z][A-Za-z0-9_-]{0,31}[|｜]>/g;
+const TABLE_TAGS = ['table', 'thead', 'tbody', 'tr', 'td', 'th'];
 const HTML_ROW_RE = /<tr\b[^>]*>([\s\S]*?)<\/tr>/gi;
 const HTML_CELL_RE = /<t[dh]\b[^>]*>([\s\S]*?)<\/t[dh]>/gi;
 const HTML_ENTITY_RE = /&(#x?[0-9a-f]+|[a-z]+);/gi;
@@ -120,9 +121,15 @@ export function cleanOcrText(raw: string, truncated = false): string {
   const tail = text.slice(offset);
   chunks.push(decodeHtmlEntities(tail));
   text = chunks.join('');
-  // A truncated markup-only table can end in a dangling '<'. Preserve
-  // literal comparisons and other recognized text, even on truncated pages.
-  if (truncated && offset > 0 && tail.trim() === '<' && text.trim() === '<') return '';
+  // Ignore a trailing table-tag fragment only when the page is known to be
+  // truncated and the fragment is the entire remaining output. Do not treat
+  // comparisons or unrecognized text as a dropped tail.
+  if (truncated && /^\s*<table(?:[\s>])/i.test(raw) && text.trim() === tail.trim()) {
+    const partialTag = /^<\/?([a-z]*)$/i.exec(tail.trim())?.[1].toLowerCase();
+    if (partialTag !== undefined && TABLE_TAGS.some((tag) => tag.startsWith(partialTag))) {
+      return '';
+    }
+  }
 
   // Word output uses private-use bullet glyphs; normalize them to Markdown.
   text = text.replace(/^[\uE000-\uF8FF\u2022][ \t]*(?:\n)?/gm, '- ');
