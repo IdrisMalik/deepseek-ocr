@@ -237,7 +237,7 @@ export function parseOcrResponse(body: string): FileOcrResult {
 
   // Judge emptiness by the cleaned text: markup-only pages (roles, boxes, HTML)
   // carry no recoverable words even though the raw text is not blank.
-  if (!resultToText({ pages }).trim()) {
+  if (!resultToText({ pages })) {
     throw new OcrError('No text was found. Try again, or choose a clearer image or document.', {
       code: 'empty_result',
       retryable: false,

@@ -27,8 +27,36 @@ const REF_ROLE_RE = new RegExp(
 const BOX_RE = /<[|｜]box[|｜]>\s*\[\[[^\]\n]{0,200}\]\]/g;
 const TOKEN_RE = /<\/?[|｜][/A-Za-z][A-Za-z0-9_-]{0,31}[|｜]>/g;
 const TABLE_TAGS = ['table', 'thead', 'tbody', 'tr', 'td', 'th'];
-const HTML_ROW_RE = /<tr\b[^>]*>([\s\S]*?)<\/tr>/gi;
-const HTML_CELL_RE = /<t[dh]\b[^>]*>([\s\S]*?)<\/t[dh]>/gi;
+const TAG_NAMES = [
+  ...TABLE_TAGS,
+  'br',
+  'p',
+  'div',
+  'span',
+  'strong',
+  'b',
+  'em',
+  'i',
+  'u',
+  'code',
+  'pre',
+  'ul',
+  'ol',
+  'li',
+  'h[1-6]',
+].join('|');
+// A wrapped attribute is valid HTML. Match names and values instead of using
+// a greedy anything-until-'>' expression that could erase recognized text.
+const ATTRIBUTES = String.raw`(?:\s+[A-Za-z_:][\w:.-]*(?:\s*=\s*(?:"[^"<>]*"|'[^'<>]*'|[^\s"'=<>]+))?)*\s*`;
+const HTML_TAG = String.raw`<(/?)(${TAG_NAMES})${ATTRIBUTES}/?>`;
+const PAGE_MARKUP = new RegExp(
+  String.raw`(<table${ATTRIBUTES}>[\s\S]*?</table\s*>)|${HTML_TAG}`,
+  'gi'
+);
+const CELL_MARKUP = new RegExp(HTML_TAG, 'gi');
+const HTML_ROW_RE = new RegExp(String.raw`<tr${ATTRIBUTES}>([\s\S]*?)</tr\s*>`, 'gi');
+const HTML_CELL_RE = new RegExp(String.raw`<t[dh]${ATTRIBUTES}>([\s\S]*?)</t[dh]\s*>`, 'gi');
+const LINE_BREAK_TAGS = /^(?:p|div|li|tr|h[1-6])$/;
 const HTML_ENTITY_RE = /&(#x?[0-9a-f]+|[a-z]+);/gi;
 const NAMED_ENTITIES: Record<string, string> = {
   amp: '&',
@@ -53,7 +81,7 @@ function decodeHtmlEntities(value: string): string {
 }
 
 function cleanHtmlCell(value: string): string {
-  const text = value.replace(/<\/?[A-Za-z][A-Za-z0-9-]*(?:[ \t]+[^<>\r\n]*)?\/?>/g, ' ');
+  const text = value.replace(CELL_MARKUP, ' ');
   return decodeHtmlEntities(text).replace(/\s+/g, ' ').trim();
 }
 
@@ -102,20 +130,18 @@ export function cleanOcrText(raw: string, truncated = false): string {
 
   // Handle table markup and literal text in one pass. Decoded cells are
   // output, never fed back through tag removal or entity decoding.
-  const tokens =
-    /<table\b[^<>\r\n]*>[\s\S]*?<\/table>|<\/?(?:table|thead|tbody|tr|td|th|br|p|div|span|strong|b|em|i|u|code|pre|ul|ol|li|h[1-6])(?:[ \t]+[^<>\r\n]*)?\/?>/gi;
+  const startsWithTable = /^\s*<table(?:[\s>])/i.test(text);
   const chunks: string[] = [];
   let offset = 0;
-  for (const token of text.matchAll(tokens)) {
-    const tag = token[0];
+  for (const token of text.matchAll(PAGE_MARKUP)) {
+    const [tag, table, closing, name] = token;
     chunks.push(decodeHtmlEntities(text.slice(offset, token.index)));
-    chunks.push(
-      /^<table\b[\s\S]*<\/table>$/i.test(tag)
-        ? htmlTableToText(tag)
-        : /^<br\b|^<\/(?:p|div|li|tr|h[1-6])[ \t]*>$/i.test(tag)
-          ? '\n'
-          : ' '
-    );
+    if (table) {
+      chunks.push(htmlTableToText(table));
+    } else {
+      const type = name.toLowerCase();
+      chunks.push(type === 'br' || (closing && LINE_BREAK_TAGS.test(type)) ? '\n' : ' ');
+    }
     offset = token.index + tag.length;
   }
   const tail = text.slice(offset);
@@ -124,7 +150,7 @@ export function cleanOcrText(raw: string, truncated = false): string {
   // Ignore a trailing table-tag fragment only when the page is known to be
   // truncated and the fragment is the entire remaining output. Do not treat
   // comparisons or unrecognized text as a dropped tail.
-  if (truncated && /^\s*<table(?:[\s>])/i.test(raw) && text.trim() === tail.trim()) {
+  if (truncated && startsWithTable && text.trim() === tail.trim()) {
     const partialTag = /^<\/?([a-z]*)$/i.exec(tail.trim())?.[1].toLowerCase();
     if (partialTag !== undefined && TABLE_TAGS.some((tag) => tag.startsWith(partialTag))) {
       return '';

@@ -286,3 +286,18 @@ test('stats count graphemes and segment unspaced multilingual words', () => {
   assert.equal(describeStats('e\u0301 👩‍💻'), '3 characters · 1 word · 1 line');
   assert.match(describeStats('你好世界'), /4 characters · [2-4] words · 1 line/);
 });
+
+test('normalizes rich HTML with line-wrapped attributes without swallowing comparisons', () => {
+  assert.equal(cleanOcrText('<p\nclass="ocr">Heading</p>\nx<y\nCA-240'), 'Heading\n\nx<y\nCA-240');
+  assert.equal(
+    cleanOcrText(
+      '<table\nclass="grid"><tr><td>Item</td><td>Qty</td></tr>' +
+        '<tr><td\ncolspan="1">OCR</td><td>3</td></tr></table>'
+    ),
+    '| Item | Qty |\n| --- | --- |\n| OCR | 3 |'
+  );
+  assert.equal(
+    cleanOcrText('<table><tr><td>Rate</td><td>x<y\nCode 42</td></tr></table>'),
+    '| Rate | x<y Code 42 |'
+  );
+});

@@ -15,7 +15,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 
 import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { cleanOcrText } from '../../../src/utils/format.js';
+import { resultToText } from '../../../src/utils/format.js';
 import { OcrError, parseOcrResponse } from '../../../src/services/api/errors.js';
 import type { OcrPurpose } from '../../../src/services/api/types.js';
 
@@ -526,10 +526,13 @@ function expectedAppParse(run: RecordedRun, clean: string): string {
 }
 
 function cleanRecordedPages(run: RecordedRun): string {
-  return run.pages
-    .map((page) => cleanOcrText(page.text, page.finish_reason === 'length'))
-    .filter(Boolean)
-    .join('\n\n');
+  return resultToText({
+    pages: run.pages.map(({ index, text, finish_reason }) => ({
+      index,
+      text,
+      finishReason: finish_reason === 'length' ? 'length' : 'unknown',
+    })),
+  });
 }
 
 function metricsFor(run: RecordedRun, fixture: GroundTruthFixture): RunMetrics {
