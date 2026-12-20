@@ -590,7 +590,8 @@ button:disabled {
 .thumb-remove,
 .thumb-rotate {
   position: absolute;
-  z-index: 2;
+  /* Keep file actions above the status overlay. */
+  z-index: 4;
   display: grid;
   place-items: center;
   border: 0;
@@ -688,7 +689,9 @@ button:disabled {
   -webkit-box-orient: vertical;
   overflow: hidden;
 }
+/* Leave the lower-right corner to Rotate without covering Retry. */
 .thumb-overlay .retry {
+  align-self: flex-start;
   border: 0;
   background: #fff;
   color: #0f1115;
@@ -1251,6 +1254,11 @@ button:disabled {
     position: absolute;
     inset: 0 0 0 -16px;
   }
+  /* Do not extend the corner controls over a failed card's Retry button. */
+  .thumb.error .thumb-remove::before,
+  .thumb.error .thumb-rotate::before {
+    content: none;
+  }
   .icon-btn {
     position: relative;
   }
@@ -1730,5 +1738,18 @@ button:disabled {
   *::after {
     animation-duration: 0.01ms !important;
     transition-duration: 0.01ms !important;
+  }
+}
+
+/* Forced colors suppresses shadows, including the default focus ring. */
+@media (forced-colors: active) {
+  :focus-visible,
+  .mode-input:focus-visible + .mode-chip {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+
+  .mode-input:checked + .mode-chip {
+    border-color: Highlight;
   }
 }

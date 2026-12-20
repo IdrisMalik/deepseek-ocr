@@ -45,6 +45,11 @@ export const en = {
   savedKeyStatus: 'API key saved.',
   enterKeyFirst: 'Enter your DeepSeek API key.',
   verifying: 'Checking…',
+  removeWithCombinedEdits:
+    'Removing this file will discard your edits to All files. Remove it and discard those edits?',
+  keySessionOnly: 'API key verified for this session only. Browser storage could not be updated.',
+  keyRemovalFailed:
+    'API key cleared for this session, but browser storage could not be cleared. A saved key may return on reload.',
   keyVerified: 'API key checked and saved.',
   keySavedToast: 'API key saved.',
   invalidKey: 'That API key is not valid. Check it and try again.',

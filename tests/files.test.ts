@@ -53,7 +53,7 @@ test('prepared uploads are cached per file and cleared on removal', async () => 
   const second = await prepareUpload(input);
   assert.equal(second, first);
 
-  forgetImage(input.id);
+  forgetImage(input);
   const third = await prepareUpload(input);
   assert.notEqual(third, first);
   assert.equal(third.blob, first.blob);

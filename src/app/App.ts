@@ -88,6 +88,8 @@ let intakeQueue: Promise<void> = Promise.resolve();
  */
 let keyGeneration = 0;
 let dragDepth = 0;
+let composerRetryIds: string[] = [];
+let keyStorageStatus: 'session-only' | 'removal-failed' | null = null;
 let multiFrameNoticeShown = false;
 
 function selectedPurpose(): OcrPurpose {
@@ -162,7 +164,7 @@ function browse(): void {
 
 function disposeItem(item: FileItem): void {
   if (item.previewUrl) URL.revokeObjectURL(item.previewUrl);
-  forgetImage(item.id);
+  forgetImage(item);
 }
 
 async function addFiles(files: File[], generation: number): Promise<void> {
@@ -240,16 +242,32 @@ function enqueueFiles(files: File[]): void {
 function removeItem(id: string): void {
   const index = state.items.findIndex((item) => item.id === id);
   if (index < 0) return;
-  const [item] = state.items.splice(index, 1);
+  const item = state.items[index];
+  if (
+    item.result !== null &&
+    state.combinedEdit !== null &&
+    !window.confirm(t('removeWithCombinedEdits'))
+  ) {
+    return;
+  }
+  state.items.splice(index, 1);
   disposeItem(item);
 
   if (state.activeId === id) {
     const next = successfulItems()[0] ?? state.items[0];
     state.activeId = next?.id ?? null;
   }
-  // The combined view is derived from the remaining files; a stored edit would be stale.
-  state.combinedEdit = null;
-  if (state.items.length === 0) dom.composerError.hidden = true;
+  // A file without a result did not contribute to the combined text.
+  if (item.result !== null) state.combinedEdit = null;
+  if (composerRetryIds.includes(id)) {
+    const remaining = state.items.filter((candidate) => composerRetryIds.includes(candidate.id));
+    if (remaining.length === 0) clearComposerError();
+    else
+      showComposerError(
+        remaining[0].error ?? t('couldNotExtract'),
+        remaining.map((candidate) => candidate.id)
+      );
+  }
   renderAll();
 
   // Removing a thumbnail rebuilds the strip, so restore focus explicitly.
@@ -270,7 +288,7 @@ function rotateItem(id: string): void {
   const invalidates = item.result !== null || item.editedText !== null || item.status !== 'ready';
   if (invalidates) {
     resetForInputChange(item);
-    forgetImage(item.id);
+    forgetImage(item);
     state.combinedEdit = null;
     if (state.activeId === item.id) {
       state.activeId = successfulItems()[0]?.id ?? null;
@@ -293,13 +311,19 @@ function clearAll(): void {
   state.activeId = null;
   state.combinedEdit = null;
 
-  dom.composerError.hidden = true;
-  dom.composerError.replaceChildren();
+  clearComposerError();
   renderAll();
   dom.browseLink.focus();
 }
 
+function clearComposerError(): void {
+  composerRetryIds = [];
+  dom.composerError.hidden = true;
+  dom.composerError.replaceChildren();
+}
+
 function showComposerError(message: string, retryIds: string[]): void {
+  composerRetryIds = retryIds;
   dom.composerError.hidden = false;
   dom.composerError.replaceChildren();
   dom.composerError.append(document.createTextNode(message));
@@ -330,7 +354,7 @@ async function runOcr(ids: string[], focusCancel = false): Promise<void> {
   // key does not change in-flight work; removing it cancels the batch.
   const apiKey = state.apiKey;
 
-  dom.composerError.hidden = true;
+  clearComposerError();
 
   try {
     const summary = await runOcrBatch({
@@ -506,6 +530,10 @@ function updateBadge(): void {
 function updateKeyStatus(): void {
   if (state.demo) {
     dom.keyStatus.textContent = t('demoKeyStatus');
+  } else if (keyStorageStatus !== null) {
+    dom.keyStatus.textContent = t(
+      keyStorageStatus === 'session-only' ? 'keySessionOnly' : 'keyRemovalFailed'
+    );
   } else if (state.apiKey) {
     dom.keyStatus.textContent = t('savedKeyStatus');
   } else {
@@ -578,11 +606,12 @@ dom.keySave.addEventListener('click', async () => {
     // A removal or newer save happened while this request was in flight.
     if (verification !== keyGeneration) return;
     state.apiKey = key;
-    saveKey(key);
+    const persisted = saveKey(key);
+    keyStorageStatus = persisted ? null : 'session-only';
     setKeyMasked();
-    dom.keyStatus.textContent = t('keyVerified');
+    dom.keyStatus.textContent = t(persisted ? 'keyVerified' : 'keySessionOnly');
     updateBadge();
-    toast(t('keySavedToast'));
+    toast(t(persisted ? 'keySavedToast' : 'keySessionOnly'), persisted ? 'info' : 'error');
   } catch (error) {
     if (verification !== keyGeneration) return;
     const message = error instanceof Error ? error.message : t('unknownError');
@@ -599,15 +628,15 @@ dom.keyClear.addEventListener('click', () => {
   dom.keyInput.value = '';
   setKeyMasked();
   dom.keySave.disabled = false;
-  clearKey();
+  const erased = clearKey();
+  keyStorageStatus = erased ? null : 'removal-failed';
   updateBadge();
   updateKeyStatus();
   if (wasProcessing) {
     cancelProcessing();
-    toast(t('keyRemovedBatchCancelled'));
-  } else {
-    toast(t('keyRemoved'));
   }
+  if (!erased) toast(t('keyRemovalFailed'), 'error');
+  else toast(t(wasProcessing ? 'keyRemovedBatchCancelled' : 'keyRemoved'));
 });
 
 dom.textEditor.addEventListener('input', () => {

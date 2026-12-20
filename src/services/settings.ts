@@ -9,18 +9,20 @@ export function loadKey(): string {
   }
 }
 
-export function saveKey(key: string): void {
+export function saveKey(key: string): boolean {
   try {
     localStorage.setItem(clientConfig.keyStorageName, key);
+    return true;
   } catch {
-    // Storage unavailable; the in-memory key still works for this session.
+    return false;
   }
 }
 
-export function clearKey(): void {
+export function clearKey(): boolean {
   try {
     localStorage.removeItem(clientConfig.keyStorageName);
+    return true;
   } catch {
-    // Storage unavailable; clearing the in-memory key is handled separately.
+    return false;
   }
 }

@@ -42,20 +42,32 @@ export async function validateFileContent(file: File, mimeType: string): Promise
   verifyFileContent(bytes, mimeType, file.name, file.size);
 }
 
-const decoded = new Map<string, HTMLImageElement>();
-const prepared = new Map<string, { rotation: number; upload: PreparedUpload }>();
+interface ImageCache {
+  decoded?: HTMLImageElement;
+  prepared?: { rotation: number; upload: PreparedUpload };
+}
+
+const imageCaches = new WeakMap<FileItem, ImageCache>();
+
+function imageCache(item: FileItem): ImageCache {
+  let cache = imageCaches.get(item);
+  if (!cache) {
+    cache = {};
+    imageCaches.set(item, cache);
+  }
+  return cache;
+}
 
 /** Decode and cache an image for canvas rotation. */
-function loadDecodedImage(item: FileItem): Promise<HTMLImageElement> {
-  const cached = decoded.get(item.id);
-  if (cached) return Promise.resolve(cached);
+function loadDecodedImage(item: FileItem, cache: ImageCache): Promise<HTMLImageElement> {
+  if (cache.decoded) return Promise.resolve(cache.decoded);
 
   return new Promise((resolve, reject) => {
     const url = URL.createObjectURL(item.blob);
     const image = new Image();
     image.onload = () => {
       URL.revokeObjectURL(url);
-      decoded.set(item.id, image);
+      cache.decoded = image;
       resolve(image);
     };
     image.onerror = () => {
@@ -66,9 +78,9 @@ function loadDecodedImage(item: FileItem): Promise<HTMLImageElement> {
   });
 }
 
-export function forgetImage(id: string): void {
-  decoded.delete(id);
-  prepared.delete(id);
+export function forgetImage(item: FileItem): void {
+  // In-flight work still has its old cache object, but cannot reattach it.
+  imageCaches.delete(item);
 }
 
 export type PreparedUpload = {
@@ -94,15 +106,16 @@ function canvasToBlob(canvas: HTMLCanvasElement): Promise<Blob> {
  * Cached per item and rotation so retries do not repeat the work.
  */
 export async function prepareUpload(item: FileItem): Promise<PreparedUpload> {
-  const cached = prepared.get(item.id);
-  if (cached && cached.rotation === item.rotation) return cached.upload;
+  const rotation = item.rotation;
+  const cache = imageCache(item);
+  if (cache.prepared?.rotation === rotation) return cache.prepared.upload;
 
   let upload: PreparedUpload;
-  if (isDocument(item) || item.rotation % 360 === 0) {
+  if (isDocument(item) || rotation % 360 === 0) {
     upload = { blob: item.blob, filename: item.name };
   } else {
-    const image = await loadDecodedImage(item);
-    const rotated = item.rotation % 180 !== 0;
+    const image = await loadDecodedImage(item, cache);
+    const rotated = rotation % 180 !== 0;
     const width = rotated ? image.naturalHeight : image.naturalWidth;
     const height = rotated ? image.naturalWidth : image.naturalHeight;
     if (!width || !height)
@@ -117,7 +130,7 @@ export async function prepareUpload(item: FileItem): Promise<PreparedUpload> {
     context.imageSmoothingEnabled = true;
     context.imageSmoothingQuality = 'high';
     context.translate(width / 2, height / 2);
-    context.rotate((item.rotation * Math.PI) / 180);
+    context.rotate((rotation * Math.PI) / 180);
     context.drawImage(image, -image.naturalWidth / 2, -image.naturalHeight / 2);
 
     const stem = item.name.replace(/\.[^.]+$/, '') || 'ocr-output';
@@ -127,7 +140,7 @@ export async function prepareUpload(item: FileItem): Promise<PreparedUpload> {
     };
   }
 
-  prepared.set(item.id, { rotation: item.rotation, upload });
+  if (item.rotation === rotation) cache.prepared = { rotation, upload };
   return upload;
 }
 

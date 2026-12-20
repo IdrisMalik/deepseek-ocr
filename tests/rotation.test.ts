@@ -184,10 +184,49 @@ test('prepared uploads are cached per file and rotation', async () => {
   assert.notEqual(third, first);
   assert.equal(canvasCount, 2, 'a new rotation re-prepares the upload');
 
-  forgetImage(item.id);
+  forgetImage(item);
   const fourth = await prepareUpload(item);
   assert.notEqual(fourth, third);
   assert.equal(canvasCount, 3, 'forgetImage clears the cached upload');
+});
+
+test('late decode and encoding cannot restore a forgotten image cache', async () => {
+  resetStubs();
+  const item = imageItem({ rotation: 90 });
+
+  const pendingDecode = prepareUpload(item);
+  forgetImage(item);
+  const first = await pendingDecode;
+  const second = await prepareUpload(item);
+  assert.notEqual(second, first);
+  assert.equal(imageCount, 2, 'late decode from the forgotten cache is not reused');
+
+  item.rotation = 180;
+  const pendingEncode = prepareUpload(item);
+  // The cached decode resolves before this continuation, but toBlob is still pending.
+  await Promise.resolve();
+  assert.equal(canvasCount, 3);
+  forgetImage(item);
+  const third = await pendingEncode;
+  const fourth = await prepareUpload(item);
+  assert.notEqual(fourth, third);
+  assert.equal(canvasCount, 4, 'late encoding from the forgotten cache is not reused');
+});
+
+test('a cancelled preparation cannot cache pixels under a newer rotation', async () => {
+  resetStubs();
+  const item = imageItem({ rotation: 90 });
+  await prepareUpload(item);
+
+  item.rotation = 180;
+  const pending = prepareUpload(item);
+  await Promise.resolve();
+  assert.deepEqual(lastContext.rotate, [Math.PI]);
+  item.rotation = 270;
+  const obsolete = await pending;
+
+  assert.notEqual(await prepareUpload(item), obsolete);
+  assert.deepEqual(lastContext.rotate, [(270 * Math.PI) / 180]);
 });
 
 test('a canvas that cannot encode rejects with actionable advice', async () => {

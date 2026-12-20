@@ -34,7 +34,9 @@ export function renderResult(): void {
   }
 
   // Keep the active tab valid.
-  if (state.activeId !== 'all' && !done.some((item) => item.id === state.activeId)) {
+  if (done.length === 1) {
+    state.activeId = done[0].id;
+  } else if (state.activeId !== 'all' && !done.some((item) => item.id === state.activeId)) {
     state.activeId = done.length > 1 ? 'all' : done[0].id;
   }
 
@@ -93,9 +95,11 @@ export function renderResult(): void {
   status.className = `status-pill ${truncated ? 'warn' : 'ok'}`;
 
   const text = currentText();
-  if (editor.value !== text) editor.value = text;
+  if (editor.value !== text) {
+    editor.value = text;
+    stats.textContent = describeStats(text);
+  }
   editor.readOnly = activeBusy;
-  stats.textContent = describeStats(text);
   truncatedNotice.hidden = !truncated;
   layoutRetry.hidden = richLayoutRetryItems().length === 0;
   layoutRetry.disabled = state.processing;
