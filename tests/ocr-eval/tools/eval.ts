@@ -525,9 +525,16 @@ function expectedAppParse(run: RecordedRun, clean: string): string {
   return clean.trim() ? 'ok' : 'throw:empty_result';
 }
 
+function cleanRecordedPages(run: RecordedRun): string {
+  return run.pages
+    .map((page) => cleanOcrText(page.text, page.finish_reason === 'length'))
+    .filter(Boolean)
+    .join('\n\n');
+}
+
 function metricsFor(run: RecordedRun, fixture: GroundTruthFixture): RunMetrics {
   const raw = run.pages.map((page) => page.text).join('\n\n');
-  const clean = cleanOcrText(raw);
+  const clean = cleanRecordedPages(run);
   const content = toContent(clean);
   const actualTokens = tokenize(content);
   const gtText = fixture.pages.map((page) => page.join('\n')).join('\n');
@@ -678,10 +685,7 @@ function verifyRun(
     failures.push(`${label}: cleaned text still contains HTML table markup`);
 
   checks += 1;
-  const expectedParse = expectedAppParse(
-    run,
-    cleanOcrText(run.pages.map((page) => page.text).join('\n\n'))
-  );
+  const expectedParse = expectedAppParse(run, cleanRecordedPages(run));
   const emptyHandled =
     metrics.app_parse === 'throw:empty_result' || metrics.app_parse === 'throw:empty_response';
   if (

@@ -60,11 +60,6 @@ const cleaningCases: Array<[string, string, string]> = [
     'status = ok',
   ],
   ['role-only image page', '<｜ref｜>image<｜/ref｜><｜box｜>[[0,0,999,999]]<｜/box｜>', ''],
-  [
-    'truncated HTML table leaves no stray markup fragment',
-    '<table><tr><td></td><td></td></tr><tr><td></td><',
-    '',
-  ],
   ['private-use bullet', '\nQueue latency is below 200 ms.', '- Queue latency is below 200 ms.'],
 ];
 
@@ -244,4 +239,40 @@ test('export helpers preserve unicode and produce valid filenames', () => {
   assert.match(describeStats('hello world\n中文'), /characters · .* words · 2 lines/);
   assert.equal(describeStats(''), '0 characters · 0 words · 0 lines');
   assert.equal(describeStats('word'), '4 characters · 1 word · 1 line');
+});
+
+test('keeps literal comparisons on complete and length-limited pages', () => {
+  for (const finishReason of ['stop', 'length'] as const) {
+    const text = 'x<y\nCA-240';
+    assert.equal(
+      resultToText({ pages: [{ index: 0, text: '<p>Decision rule</p>\n' + text, finishReason }] }),
+      'Decision rule\n\n' + text
+    );
+    assert.equal(
+      resultToText({
+        pages: [
+          { index: 0, text: '<p>Decision rule</p>', finishReason: 'stop' },
+          { index: 1, text, finishReason },
+        ],
+      }),
+      'Decision rule\n\n' + text
+    );
+  }
+  assert.equal(cleanOcrText('<table><tr><td></td><td></td></tr><tr><td></td><', true), '');
+});
+
+test('table cells preserve literal tags, comparisons and delimiters', () => {
+  assert.equal(
+    cleanOcrText(
+      '<table><tr><td>&lt;b&gt;CA-240&lt;/b&gt;</td><td>A | B</td></tr>' +
+        '<tr><td>1 < x > 0</td><td>&amp;lt;tag&amp;gt;</td></tr></table>'
+    ),
+    '| <b>CA-240</b> | A \\| B |\n| --- | --- |\n| 1 < x > 0 | &lt;tag&gt; |'
+  );
+  assert.equal(cleanOcrText('&constructor; &lt;'), '&constructor; <');
+});
+
+test('stats count graphemes and segment unspaced multilingual words', () => {
+  assert.equal(describeStats('e\u0301 👩‍💻'), '3 characters · 1 word · 1 line');
+  assert.match(describeStats('你好世界'), /4 characters · [2-4] words · 1 line/);
 });

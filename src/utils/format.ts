@@ -26,7 +26,6 @@ const REF_ROLE_RE = new RegExp(
 );
 const BOX_RE = /<[|｜]box[|｜]>\s*\[\[[^\]\n]{0,200}\]\]/g;
 const TOKEN_RE = /<\/?[|｜][/A-Za-z][A-Za-z0-9_-]{0,31}[|｜]>/g;
-const HTML_TABLE_RE = /<table\b[^>]*>[\s\S]*?<\/table>/gi;
 const HTML_ROW_RE = /<tr\b[^>]*>([\s\S]*?)<\/tr>/gi;
 const HTML_CELL_RE = /<t[dh]\b[^>]*>([\s\S]*?)<\/t[dh]>/gi;
 const HTML_ENTITY_RE = /&(#x?[0-9a-f]+|[a-z]+);/gi;
@@ -42,7 +41,7 @@ const NAMED_ENTITIES: Record<string, string> = {
 function decodeHtmlEntities(value: string): string {
   return value.replace(HTML_ENTITY_RE, (match, code: string) => {
     const lower = code.toLowerCase();
-    if (lower in NAMED_ENTITIES) return NAMED_ENTITIES[lower];
+    if (Object.hasOwn(NAMED_ENTITIES, lower)) return NAMED_ENTITIES[lower];
     const radix = lower.startsWith('#x') ? 16 : 10;
     const digits = lower.startsWith('#x') ? lower.slice(2) : lower.slice(1);
     const point = Number.parseInt(digits, radix);
@@ -53,7 +52,7 @@ function decodeHtmlEntities(value: string): string {
 }
 
 function cleanHtmlCell(value: string): string {
-  const text = value.replace(/<br\s*\/?>/gi, ' ').replace(/<[^>]+>/g, ' ');
+  const text = value.replace(/<\/?[A-Za-z][A-Za-z0-9-]*(?:[ \t]+[^<>\r\n]*)?\/?>/g, ' ');
   return decodeHtmlEntities(text).replace(/\s+/g, ' ').trim();
 }
 
@@ -68,7 +67,9 @@ function htmlTableToText(table: string): string {
 
   const columns = Math.max(...rows.map((row) => row.length));
   const lines = rows.map((row) => {
-    const cells = row.concat(Array<string>(columns - row.length).fill(''));
+    const cells = row
+      .map((cell) => cell.replace(/[\\|]/g, '\\$&'))
+      .concat(Array<string>(columns - row.length).fill(''));
     return `| ${cells.join(' | ')} |`;
   });
   if (lines.length > 1) {
@@ -87,9 +88,8 @@ function htmlTableToText(table: string): string {
  * the ref span. Only known role labels are discarded with their box; anything
  * else between the tokens is kept as recognized text.
  */
-export function cleanOcrText(raw: string): string {
+export function cleanOcrText(raw: string, truncated = false): string {
   let text = raw;
-  const hasHtmlMarkup = /<\/?[A-Za-z][^>]*>/.test(raw);
 
   // Live output: role + coordinate box, then the recognized content.
   text = text.replace(REF_BOX_RE, '');
@@ -99,19 +99,30 @@ export function cleanOcrText(raw: string): string {
   text = text.replace(BOX_RE, '');
   text = text.replace(TOKEN_RE, '');
 
-  // The model sometimes emits simple HTML tables; keep their structure readable.
-  text = text.replace(HTML_TABLE_RE, (table) => htmlTableToText(table));
-  text = text.replace(/<br\s*\/?>/gi, '\n');
-  text = text.replace(/<\/(?:p|div|li|tr|h[1-6])\s*>/gi, '\n');
-  text = text.replace(
-    /<\/?(?:table|thead|tbody|tr|td|th|p|div|span|strong|b|em|i|u|code|pre|ul|ol|li|h[1-6])\b[^>]*>/gi,
-    ' '
-  );
-  // A length-limited response can end in the middle of an HTML tag. Without
-  // this, the leftover `<` is treated as recognized text and hides an empty
-  // result. Only do this when the source actually contained HTML markup.
-  if (hasHtmlMarkup) text = text.replace(/(?:<\/?[A-Za-z][^>]*|<)\s*$/, ' ');
-  text = decodeHtmlEntities(text);
+  // Handle table markup and literal text in one pass. Decoded cells are
+  // output, never fed back through tag removal or entity decoding.
+  const tokens =
+    /<table\b[^<>\r\n]*>[\s\S]*?<\/table>|<\/?(?:table|thead|tbody|tr|td|th|br|p|div|span|strong|b|em|i|u|code|pre|ul|ol|li|h[1-6])(?:[ \t]+[^<>\r\n]*)?\/?>/gi;
+  const chunks: string[] = [];
+  let offset = 0;
+  for (const token of text.matchAll(tokens)) {
+    const tag = token[0];
+    chunks.push(decodeHtmlEntities(text.slice(offset, token.index)));
+    chunks.push(
+      /^<table\b[\s\S]*<\/table>$/i.test(tag)
+        ? htmlTableToText(tag)
+        : /^<br\b|^<\/(?:p|div|li|tr|h[1-6])[ \t]*>$/i.test(tag)
+          ? '\n'
+          : ' '
+    );
+    offset = token.index + tag.length;
+  }
+  const tail = text.slice(offset);
+  chunks.push(decodeHtmlEntities(tail));
+  text = chunks.join('');
+  // A truncated markup-only table can end in a dangling '<'. Preserve
+  // literal comparisons and other recognized text, even on truncated pages.
+  if (truncated && offset > 0 && tail.trim() === '<' && text.trim() === '<') return '';
 
   // Word output uses private-use bullet glyphs; normalize them to Markdown.
   text = text.replace(/^[\uE000-\uF8FF\u2022][ \t]*(?:\n)?/gm, '- ');
@@ -130,22 +141,28 @@ export function cleanOcrText(raw: string): string {
 
 export function resultToText(result: FileOcrResult | null): string {
   if (!result) return '';
-  return cleanOcrText(result.pages.map((page) => page.text).join('\n\n'));
+  return result.pages
+    .map((page) => cleanOcrText(page.text, page.finishReason === 'length'))
+    .filter(Boolean)
+    .join('\n\n');
 }
 
 export function hasTruncatedPages(results: FileOcrResult[]): boolean {
   return results.some((result) => result.pages.some((page) => page.finishReason === 'length'));
 }
 
-function countWords(text: string): number {
-  const matches = text.match(/[\p{L}\p{N}]+(?:['’-][\p{L}\p{N}]+)*/gu);
-  return matches ? matches.length : 0;
-}
+const wordSegmenter = new Intl.Segmenter(undefined, { granularity: 'word' });
+const characterSegmenter = new Intl.Segmenter(undefined, { granularity: 'grapheme' });
 
 export function describeStats(text: string): string {
-  const chars = Array.from(text).length;
+  let chars = 0;
+  let words = 0;
+  const graphemes = characterSegmenter.segment(text)[Symbol.iterator]();
+  while (!graphemes.next().done) chars++;
+  for (const segment of wordSegmenter.segment(text)) {
+    if (segment.isWordLike) words++;
+  }
   const lines = text.length === 0 ? 0 : text.split('\n').length;
-  const words = countWords(text);
   return `${countLabel(chars, 'character')} · ${countLabel(words, 'word')} · ${countLabel(lines, 'line')}`;
 }
 
