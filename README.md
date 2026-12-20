@@ -42,8 +42,9 @@ Cancelling or clearing the workspace aborts in-flight requests and discards pend
 Starting a retry, re-extraction, or Rich layout retry preserves each file's last successful result and edits until that file's replacement succeeds. A failed or cancelled attempt leaves them in place; the active result is read-only while its replacement is in flight.
 
 The **All files** editor keeps its draft when an unprocessed attachment is removed. Removing a file
-that contributed to an edited combined result asks for confirmation first; with one successful file
-left, the editor and exports switch to that file.
+that contributed to an edited combined result, rotating a contributing file, or starting extraction
+that could replace the draft asks for confirmation first. With one successful file left, the editor
+and exports switch to that file.
 
 ## Features
 
@@ -59,7 +60,7 @@ left, the editor and exports switch to that file.
 
 The API key is verified with `GET https://api.deepseek.com/models`, then saved in this browser's `localStorage` when browser storage is available. It is sent only to DeepSeek and is never part of the build or a server. The field is masked by default; the eye button reveals or hides it, and it returns to masked when settings close or reopen. **Remove** in key settings clears the in-memory key and cancels a running batch. If saving or erasing it in browser storage fails, the settings panel reports that the change only affected the current session.
 
-Files and results stay in memory for the current page; only the API key is persisted. Files are sent directly from the browser to DeepSeek for recognition, together with the original file name. According to DeepSeek's documentation, OCR files are not stored in the Files API or passed to a chat model, but file content does leave your device. Avoid sensitive files and shared devices. Demo mode returns local sample text, sends nothing to DeepSeek, and does not save a key entered in demo mode.
+Files and results stay in memory for the current page; only the API key is persisted. Files are sent directly from the browser to DeepSeek for recognition, together with the original file name. According to DeepSeek's documentation, OCR files are not stored in the Files API or passed to a chat model, but file content does leave your device. Avoid sensitive files and shared devices. Demo mode returns local sample text, sends nothing to DeepSeek, and does not read or change the live-mode key.
 
 See the [security policy](SECURITY.md) for the browser-storage trade-off and the reporting process.
 

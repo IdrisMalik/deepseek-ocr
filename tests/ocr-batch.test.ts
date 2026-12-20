@@ -419,3 +419,34 @@ test('the shared queue policy matches production configuration and retry hooks',
   assert.equal(overridden.maxRetryAfterMs, 9);
   assert.equal(overridden.jitterRatio, 0.1);
 });
+
+test('cancellation during upload preparation never starts recognition', async () => {
+  const controller = new AbortController();
+  const started = deferred<void>();
+  const unblock = deferred<void>();
+  const input = item();
+  let recognized = 0;
+  const batch = runOcrBatch(
+    batchOptions([input], {
+      signal: controller.signal,
+      prepare: async (candidate) => {
+        started.resolve();
+        await unblock.promise;
+        return { blob: candidate.blob, filename: candidate.name };
+      },
+      recognize: async () => {
+        recognized += 1;
+        return result('Late result');
+      },
+    })
+  );
+  await started.promise;
+  controller.abort();
+  unblock.resolve();
+  await batch;
+  await new Promise((resolve) => setImmediate(resolve));
+
+  assert.equal(recognized, 0);
+  assert.equal(input.status, 'cancelled');
+  assert.equal(input.result, null);
+});

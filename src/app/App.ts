@@ -148,7 +148,7 @@ function setProgress(done: number, total: number, label: string): void {
 function renderAll(): void {
   renderAttachments({
     onRemove: removeItem,
-    onRetry: (id) => void runOcr([id], true),
+    onRetry: (id) => void runOcr([id], 'retry'),
     onRotate: rotateItem,
     onAdd: browse,
   });
@@ -243,13 +243,7 @@ function removeItem(id: string): void {
   const index = state.items.findIndex((item) => item.id === id);
   if (index < 0) return;
   const item = state.items[index];
-  if (
-    item.result !== null &&
-    state.combinedEdit !== null &&
-    !window.confirm(t('removeWithCombinedEdits'))
-  ) {
-    return;
-  }
+  if (item.result !== null && !confirmCombinedChange('removeWithCombinedEdits')) return;
   state.items.splice(index, 1);
   disposeItem(item);
 
@@ -259,15 +253,7 @@ function removeItem(id: string): void {
   }
   // A file without a result did not contribute to the combined text.
   if (item.result !== null) state.combinedEdit = null;
-  if (composerRetryIds.includes(id)) {
-    const remaining = state.items.filter((candidate) => composerRetryIds.includes(candidate.id));
-    if (remaining.length === 0) clearComposerError();
-    else
-      showComposerError(
-        remaining[0].error ?? t('couldNotExtract'),
-        remaining.map((candidate) => candidate.id)
-      );
-  }
+  refreshComposerErrorAfterChange(id);
   renderAll();
 
   // Removing a thumbnail rebuilds the strip, so restore focus explicitly.
@@ -284,12 +270,15 @@ function rotateItem(id: string): void {
   const item = state.items.find((candidate) => candidate.id === id);
   if (!item || state.processing) return;
 
+  const contributed = item.result !== null;
+  if (contributed && !confirmCombinedChange('rotateWithCombinedEdits')) return;
   item.rotation = (item.rotation + 90) % 360;
-  const invalidates = item.result !== null || item.editedText !== null || item.status !== 'ready';
+  const invalidates = contributed || item.status !== 'ready';
   if (invalidates) {
     resetForInputChange(item);
     forgetImage(item);
-    state.combinedEdit = null;
+    if (contributed) state.combinedEdit = null;
+    refreshComposerErrorAfterChange(id);
     if (state.activeId === item.id) {
       state.activeId = successfulItems()[0]?.id ?? null;
     }
@@ -316,6 +305,27 @@ function clearAll(): void {
   dom.browseLink.focus();
 }
 
+function confirmCombinedChange(
+  prompt: 'removeWithCombinedEdits' | 'rotateWithCombinedEdits' | 'extractWithCombinedEdits'
+): boolean {
+  return state.combinedEdit === null || window.confirm(t(prompt));
+}
+
+function refreshComposerErrorAfterChange(id: string): void {
+  if (!composerRetryIds.includes(id)) return;
+  const remaining = state.items.filter(
+    (item) => item.id !== id && composerRetryIds.includes(item.id)
+  );
+  if (remaining.length === 0) {
+    clearComposerError();
+    return;
+  }
+  showComposerError(
+    remaining[0].error ?? t('couldNotExtract'),
+    remaining.map((item) => item.id)
+  );
+}
+
 function clearComposerError(): void {
   composerRetryIds = [];
   dom.composerError.hidden = true;
@@ -330,11 +340,14 @@ function showComposerError(message: string, retryIds: string[]): void {
   const retry = document.createElement('button');
   retry.type = 'button';
   retry.textContent = t('retry');
-  retry.addEventListener('click', () => void runOcr(retryIds, true));
+  retry.addEventListener('click', () => void runOcr(retryIds, 'retry'));
   dom.composerError.appendChild(retry);
 }
 
-async function runOcr(ids: string[], focusCancel = false): Promise<void> {
+async function runOcr(
+  ids: string[],
+  source: 'extract' | 'retry' | 'rich-retry' = 'extract'
+): Promise<void> {
   if (state.processing || intakePending > 0) return;
   const targets = state.items.filter((item) => ids.includes(item.id));
   if (targets.length === 0) return;
@@ -343,6 +356,12 @@ async function runOcr(ids: string[], focusCancel = false): Promise<void> {
     setKeyPanel(true);
     toast(t('addKeyToast'), 'error');
     return;
+  }
+
+  if (!confirmCombinedChange('extractWithCombinedEdits')) return;
+  if (source === 'rich-retry') {
+    dom.modeRich.checked = true;
+    toast(t('retryingWithLayout'));
   }
 
   const generation = batchGeneration;
@@ -366,7 +385,7 @@ async function runOcr(ids: string[], focusCancel = false): Promise<void> {
       onBatchStart: () => {
         // The module has queued every target; show that state before work starts.
         renderAll();
-        if (focusCancel) dom.cancelButton.focus();
+        if (source !== 'extract') dom.cancelButton.focus();
         setProgress(0, targets.length, t('processingLabel'));
       },
       onItemChange: (item) => {
@@ -480,9 +499,7 @@ dom.clearButton.addEventListener('click', clearAll);
 dom.layoutRetryButton.addEventListener('click', () => {
   const retryIds = richLayoutRetryItems().map((item) => item.id);
   if (retryIds.length === 0) return;
-  dom.modeRich.checked = true;
-  toast(t('retryingWithLayout'));
-  void runOcr(retryIds, true);
+  void runOcr(retryIds, 'rich-retry');
 });
 
 function setKeyPanel(open: boolean, restoreFocus = false): void {
@@ -622,6 +639,12 @@ dom.keySave.addEventListener('click', async () => {
 });
 
 dom.keyClear.addEventListener('click', () => {
+  if (state.demo) {
+    dom.keyInput.value = '';
+    setKeyMasked();
+    updateKeyStatus();
+    return;
+  }
   const wasProcessing = state.processing;
   keyGeneration += 1;
   state.apiKey = '';

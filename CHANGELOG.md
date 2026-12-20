@@ -54,6 +54,8 @@ after that tag that have not yet been assigned a release version.
   keyboard focus in forced colors, and prevent late image work from restoring cleared caches.
 - Report when browser storage cannot save or remove an API key. Gate Pages deployment on
   offline OCR replay and include the build commit in page metadata.
+- Preserve line-wrapped OCR markup, protect combined edits during rotation and re-extraction,
+  isolate live credentials from demo mode, and stop recognition after cancelled preparation.
 - Preserve the last successful result and manual edits when a retry or re-extraction fails or is
   cancelled; replace them only after a new extraction succeeds.
 - Show the Rich layout retry only when an active Standard result is truncated, avoiding a no-op

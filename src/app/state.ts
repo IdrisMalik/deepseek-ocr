@@ -25,7 +25,7 @@ export const state: State = {
 
 /** Restore the persisted key when the shell mounts, not at module import. */
 export function restoreApiKey(): void {
-  state.apiKey = loadKey();
+  state.apiKey = state.demo ? '' : loadKey();
 }
 
 export type SuccessfulItem = FileItem & { result: FileOcrResult };

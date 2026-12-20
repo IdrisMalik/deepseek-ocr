@@ -47,6 +47,10 @@ export const en = {
   verifying: 'Checking…',
   removeWithCombinedEdits:
     'Removing this file will discard your edits to All files. Remove it and discard those edits?',
+  rotateWithCombinedEdits:
+    'Rotating this file will discard your edits to All files. Rotate it and discard those edits?',
+  extractWithCombinedEdits:
+    'A successful extraction will discard your edits to All files. Start extraction?',
   keySessionOnly: 'API key verified for this session only. Browser storage could not be updated.',
   keyRemovalFailed:
     'API key cleared for this session, but browser storage could not be cleared. A saved key may return on reload.',

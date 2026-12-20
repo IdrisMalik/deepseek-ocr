@@ -110,6 +110,7 @@ export async function runOcrBatch(options: OcrBatchOptions): Promise<OcrBatchSum
       item.status = 'processing';
       onItemChange?.(item);
       const upload = await prepare(item);
+      signal.throwIfAborted();
       return recognize({ name: upload.filename, blob: upload.blob }, purpose, apiKey, signal);
     },
     {
